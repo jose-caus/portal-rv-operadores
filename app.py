@@ -53,6 +53,34 @@ st.markdown(
     [class*="st-key-issue_"] button {background:#C62828; color:white; border-color:#C62828;}
     [class*="st-key-issue_"] button:hover {background:#9F1F1F; color:white; border-color:#9F1F1F;}
     [class*="st-key-ok_"] button p, [class*="st-key-issue_"] button p {font-size:1.05rem;}
+    @media (max-width: 768px) {
+        .block-container {padding-left:.65rem; padding-right:.65rem; padding-top:1rem;}
+        [class*="st-key-day_"] [data-testid="stHorizontalBlock"],
+        .st-key-daily_header [data-testid="stHorizontalBlock"] {
+            display:grid !important;
+            grid-template-columns:1.35fr repeat(4, 1fr) .62fr .62fr !important;
+            gap:.18rem !important;
+            align-items:center !important;
+        }
+        [class*="st-key-day_"] [data-testid="stColumn"],
+        .st-key-daily_header [data-testid="stColumn"] {
+            width:auto !important;
+            min-width:0 !important;
+            flex:none !important;
+        }
+        [class*="st-key-day_"] p,
+        .st-key-daily_header p {
+            font-size:.68rem !important;
+            white-space:nowrap !important;
+            margin:0 !important;
+        }
+        [class*="st-key-day_"] button {
+            min-height:2rem !important;
+            padding:.15rem !important;
+        }
+        [class*="st-key-day_"] button p {font-size:.82rem !important;}
+        [class*="st-key-day_"] {padding:.3rem 0;}
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -187,9 +215,10 @@ elif st.session_state.user:
         st.caption("Use 👍 para confirmar ou 👎 para informar uma divergência.")
         reviews = get_daily_reviews(user["matricula"], competence)
 
-        header = st.columns([1.35, 1, 1, 1, 1, .62, .62])
-        for column, label in zip(header, ["Data", "TMA", "EFC", "Tarefas", "Total", "", ""]):
-            column.markdown(f"**{label}**")
+        with st.container(key="daily_header"):
+            header = st.columns([1.35, 1, 1, 1, 1, .62, .62])
+            for column, label in zip(header, ["Data", "TMA", "EFC", "Tarefas", "Total", "", ""]):
+                column.markdown(f"**{label}**")
 
         for row in month.sort_values("data").itertuples():
             date_key = row.data.strftime("%Y-%m-%d")
