@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.streamlit/secrets.toml
+data/*.db
+backup_*/
+publicar_streamlit/
+*.zip
+iniciar_portal.bat
