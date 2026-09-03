@@ -18,7 +18,13 @@ from db import (
     respond_daily_issue,
     save_daily_issue,
 )
-from sheets_source import authenticate_from_sheet, load_operator_data, operator_history
+from sheets_source import (
+    authenticate_from_sheet,
+    closed_history_for_operator,
+    load_closed_history,
+    load_operator_data,
+    operator_history,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -32,6 +38,11 @@ def sheet_data() -> pd.DataFrame:
     data = load_operator_data()
     data.attrs["loaded_at"] = datetime.now().astimezone().strftime("%d/%m/%Y às %H:%M:%S")
     return data
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def closed_history_data() -> pd.DataFrame:
+    return load_closed_history()
 
 
 def brl(value: float) -> str:
@@ -185,6 +196,47 @@ elif st.session_state.user:
             st.error(f"Não foi possível atualizar os dados do Google Sheets: {exc}")
 
     if not live_data.empty:
+        view = st.radio(
+            "Consulta",
+            ["Dados diários", "Histórico mensal"],
+            horizontal=True,
+            label_visibility="collapsed",
+        )
+
+        if view == "Histórico mensal":
+            st.markdown("### Histórico mensal")
+            st.caption("Valores mensais já fechados na planilha de histórico.")
+            try:
+                history = closed_history_for_operator(user["nome"], closed_history_data())
+            except Exception as exc:
+                st.error(f"Não foi possível consultar o histórico: {exc}")
+                st.stop()
+
+            if history.empty:
+                st.info("Ainda não há fechamento mensal disponível para você.")
+            else:
+                shown_history = history[["mes_nome", "tma", "efc", "tarefas", "total"]].rename(
+                    columns={
+                        "mes_nome": "Mês",
+                        "tma": "TMA",
+                        "efc": "EFC / EFD",
+                        "tarefas": "Tarefas",
+                        "total": "Total",
+                    }
+                )
+                st.dataframe(
+                    shown_history,
+                    hide_index=True,
+                    use_container_width=True,
+                    column_config={
+                        "TMA": st.column_config.NumberColumn(format="R$ %.2f"),
+                        "EFC / EFD": st.column_config.NumberColumn(format="R$ %.2f"),
+                        "Tarefas": st.column_config.NumberColumn(format="R$ %.2f"),
+                        "Total": st.column_config.NumberColumn(format="R$ %.2f"),
+                    },
+                )
+            st.stop()
+
         competences = sorted(live_data["competencia"].unique(), reverse=True)
         competence_col, refresh_col = st.columns([2, 1], vertical_alignment="bottom")
         with competence_col:

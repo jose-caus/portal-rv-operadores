@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import datetime
 
 import pandas as pd
@@ -9,6 +10,16 @@ import pandas as pd
 SHEET_ID = "1yup_xOJkY91WAf4uROH1-3oIKVo9nhwVUgJw-XJfsas"
 SHEET_GID = "1434024293"
 CSV_URL = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={SHEET_GID}"
+HISTORY_GID = "1358850378"
+HISTORY_CSV_URL = (
+    f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={HISTORY_GID}"
+)
+
+MONTH_NAMES = {
+    1: "Janeiro", 2: "Fevereiro", 3: "Março", 4: "Abril",
+    5: "Maio", 6: "Junho", 7: "Julho", 8: "Agosto",
+    9: "Setembro", 10: "Outubro", 11: "Novembro", 12: "Dezembro",
+}
 
 
 def digits(value: object) -> str:
@@ -42,6 +53,12 @@ def integer(value: object) -> int:
         return int(float(text))
     except ValueError:
         return 0
+
+
+def normalized_name(value: object) -> str:
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return " ".join(text.upper().split())
 
 
 def load_operator_data(url: str = CSV_URL) -> pd.DataFrame:
@@ -108,3 +125,50 @@ def authenticate_from_sheet(matricula: str, cpf_3: str, data: pd.DataFrame) -> d
 
 def operator_history(matricula: str, data: pd.DataFrame) -> pd.DataFrame:
     return data[data["matricula"] == digits(matricula)].copy()
+
+
+def load_closed_history(url: str = HISTORY_CSV_URL) -> pd.DataFrame:
+    """Lê somente os blocos individuais MES/NOME/TMA/EFC/TAREFAS/TOTAL."""
+    raw = pd.read_csv(url, header=None, dtype=str)
+    blocks: list[pd.DataFrame] = []
+
+    for row_index in range(len(raw)):
+        for column_index in range(max(0, raw.shape[1] - 5)):
+            header = [
+                str(raw.iat[row_index, column_index + offset] or "").strip().upper()
+                if not pd.isna(raw.iat[row_index, column_index + offset]) else ""
+                for offset in range(6)
+            ]
+            if header != ["MES", "NOME", "TMA", "EFC", "TAREFAS", "TOTAL"]:
+                continue
+
+            rows = raw.iloc[
+                row_index + 1:min(row_index + 13, len(raw)),
+                column_index:column_index + 6,
+            ].copy()
+            rows.columns = ["mes", "nome", "tma", "efc", "tarefas", "total"]
+            rows["mes"] = rows["mes"].map(integer)
+            rows["nome"] = rows["nome"].fillna("").astype(str).str.strip()
+            for column in ["tma", "efc", "tarefas", "total"]:
+                rows[column] = rows[column].map(money)
+
+            rows = rows[rows["mes"].between(1, 12) & rows["nome"].ne("")].copy()
+            rows = rows[rows[["tma", "efc", "tarefas", "total"]].ne(0).any(axis=1)]
+            if not rows.empty:
+                blocks.append(rows)
+
+    if not blocks:
+        return pd.DataFrame(columns=["mes", "mes_nome", "nome", "tma", "efc", "tarefas", "total"])
+
+    result = pd.concat(blocks, ignore_index=True).drop_duplicates(
+        subset=["mes", "nome"], keep="last"
+    )
+    result["mes_nome"] = result["mes"].map(MONTH_NAMES)
+    result["nome_normalizado"] = result["nome"].map(normalized_name)
+    return result.sort_values(["nome_normalizado", "mes"]).reset_index(drop=True)
+
+
+def closed_history_for_operator(nome: str, data: pd.DataFrame) -> pd.DataFrame:
+    if data.empty:
+        return data.copy()
+    return data[data["nome_normalizado"] == normalized_name(nome)].copy()
