@@ -1,6 +1,3 @@
-# teste
-linha2
-    indent
 """Leitura das abas do Turno C usadas pelo portal dos ajudantes.
 
 Bases:
